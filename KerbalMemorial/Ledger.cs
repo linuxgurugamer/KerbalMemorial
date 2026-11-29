@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.IO;
+using System.Text;
 using System.Text.RegularExpressions;
 
 namespace KerbalMemorial
@@ -13,6 +15,8 @@ namespace KerbalMemorial
         public string Status = "Missing", Cause = "Unknown", Confidence = "Unknown", Source = "", Notes = "", History = "";
         public string PortraitPng = "", Inscription = "";
         public double UT = -1, DeathUT = -1, ReturnUT = -1;
+        public double MissionStartUT = -1, MissionElapsedTime = -1;
+        public bool MissionTimeEstimated;
         public bool ReportedKilled, Imported, ExternalCause, InscriptionForMissing, InscriptionFromMissingPool;
         public Context Location;
         public bool Closed
@@ -53,6 +57,60 @@ namespace KerbalMemorial
         public Context Copy()
         {
             return (Context)MemberwiseClone();
+        }
+    }
+
+    // Current missions belong to the live timeline, not the permanent archive.
+    public sealed class CrewMissionTimes
+    {
+        public sealed class Entry
+        {
+            public double StartUT;
+            public bool Estimated;
+        }
+
+        public readonly Dictionary<string, Entry> Entries = new Dictionary<string, Entry>(StringComparer.Ordinal);
+
+        public static bool Valid(double value)
+        {
+            return value >= 0 && !double.IsInfinity(value);
+        }
+
+        public void Observe(string name, double now, double vesselMET, bool launched = false)
+        {
+            if (string.IsNullOrEmpty(name) || !Valid(now) || Entries.ContainsKey(name))
+                return;
+            if (!launched && (!Valid(vesselMET) || vesselMET > now))
+                return;
+            Entries[name] = new Entry { StartUT = launched ? now : now - vesselMET, Estimated = !launched };
+        }
+
+        public void End(string name)
+        {
+            if (!string.IsNullOrEmpty(name))
+                Entries.Remove(name);
+        }
+
+        public void Rename(string oldName, string newName)
+        {
+            if (!string.IsNullOrEmpty(newName) && Entries.TryGetValue(oldName, out Entry entry))
+            {
+                Entries.Remove(oldName);
+                Entries[newName] = entry;
+            }
+        }
+
+        public bool Finish(Casualty record)
+        {
+            if (record == null || !record.Fatal || !Valid(record.DeathUT) || Valid(record.MissionElapsedTime))
+                return false;
+            if (!Entries.TryGetValue(record.Name, out Entry entry) || !Valid(entry.StartUT) || entry.StartUT > record.DeathUT)
+                return false;
+            record.MissionStartUT = entry.StartUT;
+            record.MissionElapsedTime = record.DeathUT - entry.StartUT;
+            record.MissionTimeEstimated = entry.Estimated;
+            End(record.Name);
+            return true;
         }
     }
 
@@ -109,6 +167,126 @@ namespace KerbalMemorial
                 return "Unknown";
             double days = Math.Floor(Math.Max(0, elapsed) / secondsPerDay);
             return days.ToString("0", CultureInfo.InvariantCulture) + (days == 1 ? " day" : " days");
+        }
+        // Summarize the saved CAREER_LOG without mixing in its FLIGHT_LOG child.
+        public static string SummarizeCareerLog(string careerLog)
+        {
+            return SummarizeHistory(careerLog, false);
+        }
+        public static string SummarizeFlightLog(string careerLog)
+        {
+            return SummarizeHistory(careerLog, true);
+        }
+        private static string SummarizeHistory(string history, bool flightOnly)
+        {
+            if (string.IsNullOrWhiteSpace(history))
+                return flightOnly ? "No flight history available." : "No career history available.";
+
+            int? numberOfFlights = null;
+            bool currentFlight = false;
+            var entries = new Dictionary<string, Dictionary<string, int>>(StringComparer.OrdinalIgnoreCase);
+
+            // History() writes the career values first and appends FLIGHT_LOG
+            // as the final child. Also accept a bare list of career values.
+            using (var reader = new StringReader(history))
+            {
+                string line;
+                while ((line = reader.ReadLine()) != null)
+                {
+                    line = line.Trim();
+                    if (string.Equals(line.TrimEnd('{').TrimEnd(), "FLIGHT_LOG", StringComparison.OrdinalIgnoreCase))
+                    {
+                        currentFlight = true;
+                        continue;
+                    }
+                    if (currentFlight != flightOnly)
+                        continue;
+                    int equalsIndex = line.IndexOf('=');
+                    if (equalsIndex < 0)
+                        continue;
+                    string key = line.Substring(0, equalsIndex).Trim();
+                    string value = line.Substring(equalsIndex + 1).Trim();
+                    int flightNumber;
+                    if (key.Equals("flight", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!flightOnly && int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out flightNumber) && flightNumber >= 0)
+                            numberOfFlights = flightNumber;
+                        continue;
+                    }
+                    if (!int.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out flightNumber) || flightNumber < 0)
+                        continue;
+                    string[] fields = value.Split(new[] { ',' }, 2);
+                    string entryType = fields[0].Trim();
+                    string target = fields.Length > 1 ? fields[1].Trim() : string.Empty;
+                    if (string.IsNullOrEmpty(entryType))
+                        continue;
+                    Dictionary<string, int> targets;
+                    if (!entries.TryGetValue(entryType, out targets))
+                    {
+                        targets = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+                        entries.Add(entryType, targets);
+                    }
+                    int count;
+                    targets.TryGetValue(target, out count);
+                    targets[target] = count + 1;
+                }
+            }
+
+            if (entries.Count == 0 && !numberOfFlights.HasValue)
+                return flightOnly ? "No flight history available." : "No career history available.";
+
+            var summary = new StringBuilder();
+            if (!flightOnly)
+            {
+                summary.AppendLine("Number of flights: " + (numberOfFlights.HasValue ? numberOfFlights.Value.ToString(CultureInfo.InvariantCulture) : "Unknown"));
+                summary.AppendLine();
+            }
+            foreach (var entry in entries.OrderBy(e => e.Key, StringComparer.OrdinalIgnoreCase))
+            {
+                string label = entry.Key;
+                int total = entry.Value.Values.Sum();
+                if (label.Equals("Die", StringComparison.OrdinalIgnoreCase))
+                    label =  "Deaths";
+                else if (label.Equals("Flight", StringComparison.OrdinalIgnoreCase))
+                    label =  "Flights";
+                else if (label.Equals("Recover", StringComparison.OrdinalIgnoreCase))
+                    label = "Recoveries";
+                summary.AppendLine(label + ":");
+                foreach (var target in entry.Value.OrderBy(t => t.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    if (string.IsNullOrEmpty(target.Key))
+                        summary.AppendLine("    " + target.Value.ToString(CultureInfo.InvariantCulture));
+                    else
+                        summary.AppendLine("    " + target.Key + ": " + target.Value.ToString(CultureInfo.InvariantCulture));
+                }
+            }
+            return summary.ToString().TrimEnd();
+        }
+        // A recorded career duration is not a UT date. Use the active calendar
+        // day length, with no year conversion and no rounding up of partial minutes.
+        public static string FormatRecordedMissionTime(double seconds, int secondsPerDay)
+        {
+            if (double.IsNaN(seconds) || double.IsInfinity(seconds) || seconds < 0 || secondsPerDay <= 0)
+                return "Unknown";
+            double days = Math.Floor(seconds / secondsPerDay);
+            double remainder = seconds % secondsPerDay;
+            double hours = Math.Floor(remainder / 3600);
+            double minutes = Math.Floor((remainder % 3600) / 60);
+            return string.Format(CultureInfo.InvariantCulture, "{0:0} {1}, {2:0} {3}, {4:0} {5}",
+                days, days == 1 ? "day" : "days",
+                hours, hours == 1 ? "hour" : "hours",
+                minutes, minutes == 1 ? "minute" : "minutes");
+        }
+        public static string FormatMissionDuration(double seconds, int secondsPerDay)
+        {
+            if (!CrewMissionTimes.Valid(seconds) || secondsPerDay <= 0)
+                return "Unknown";
+            double days = Math.Floor(seconds / secondsPerDay);
+            double remainder = seconds % secondsPerDay;
+            double hours = Math.Floor(remainder / 3600);
+            double minutes = Math.Floor((remainder % 3600) / 60);
+            double wholeSeconds = Math.Floor(remainder % 60);
+            return string.Format(CultureInfo.InvariantCulture, "{0:0}d {1:00}h {2:00}m {3:00}s", days, hours, minutes, wholeSeconds);
         }
         // Safety board uses the same dated current-timeline incidents as the window.
         // If no accident has been recorded, count from game UT zero; never invent a

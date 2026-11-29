@@ -84,6 +84,30 @@ namespace KerbalMemorial
             }
             return list;
         }
+        internal static void ReadMissions(ConfigNode node, CrewMissionTimes missions)
+        {
+            missions.Entries.Clear();
+            foreach (var child in node.GetNodes("CREW_MISSION"))
+            {
+                string name = child.GetValue("name");
+                if (string.IsNullOrEmpty(name) || !double.TryParse(child.GetValue("startUT"), NumberStyles.Float,
+                    CultureInfo.InvariantCulture, out double start) || !CrewMissionTimes.Valid(start))
+                    continue;
+                bool.TryParse(child.GetValue("estimated"), out bool estimated);
+                missions.Entries[name] = new CrewMissionTimes.Entry { StartUT = start, Estimated = estimated };
+            }
+        }
+        internal static void WriteMissions(ConfigNode node, CrewMissionTimes missions)
+        {
+            node.RemoveNodes("CREW_MISSION");
+            foreach (var pair in missions.Entries.OrderBy(p => p.Key, StringComparer.Ordinal))
+            {
+                var child = node.AddNode("CREW_MISSION");
+                child.AddValue("name", pair.Key);
+                child.AddValue("startUT", pair.Value.StartUT.ToString("R", CultureInfo.InvariantCulture));
+                child.AddValue("estimated", pair.Value.Estimated.ToString());
+            }
+        }
         internal static void WriteCycles(ConfigNode node, InscriptionCycles cycles)
         {
             node.RemoveNodes("INSCRIPTION_CYCLE");
@@ -177,11 +201,11 @@ namespace KerbalMemorial
         {
             Directory.CreateDirectory(DirectoryPath);
             string path = Path.Combine(DirectoryPath, "Casualties-" + DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + ".csv");
-            var lines = new List<string> { "Name,OriginalName,Profession,Gender,Type,Level,Status,Fatal,UT,DeathUT,ReturnUT,Timeline,Vessel,VesselID,Part,Body,Situation,EVA,Latitude,Longitude,Altitude_m,Speed_m_s,G,MET_s,ContextUT,ContextQuality,Cause,Confidence,Source,Notes,History,ID,Inscription" };
+            var lines = new List<string> { "Name,OriginalName,Profession,Gender,Type,Level,Status,Fatal,UT,DeathUT,ReturnUT,Timeline,Vessel,VesselID,Part,Body,Situation,EVA,Latitude,Longitude,Altitude_m,Speed_m_s,G,MET_s,ContextUT,ContextQuality,Cause,Confidence,Source,Notes,History,ID,Inscription,MissionStartUT,MissionElapsedTime_s,MissionTimeEstimated" };
             foreach (var r in records)
             {
                 var c = r.Location ?? new Context();
-                lines.Add(string.Join(",", new[] { r.Name,r.OriginalName,r.Trait,r.Gender,r.CrewType,r.Level,r.DisplayStatus,r.Fatal.ToString(), TimeValue(r.UT),TimeValue(r.DeathUT),TimeValue(r.ReturnUT),live.Contains(r.Id)?"Current":"Archived",c.Vessel,c.VesselId,c.PartTitle,c.Body,c.Situation,c.EVA,Ledger.Number(c.Latitude),Ledger.Number(c.Longitude),Ledger.Number(c.Altitude),Ledger.Number(c.Speed),Ledger.Number(c.Gee),Ledger.Number(c.MET),TimeValue(c.UT),c.Quality,r.Cause,r.Confidence,r.Source,r.Notes,r.History,r.Id,r.Inscription }.Select(Ledger.Csv).ToArray()));
+                lines.Add(string.Join(",", new[] { r.Name,r.OriginalName,r.Trait,r.Gender,r.CrewType,r.Level,r.DisplayStatus,r.Fatal.ToString(), TimeValue(r.UT),TimeValue(r.DeathUT),TimeValue(r.ReturnUT),live.Contains(r.Id)?"Current":"Archived",c.Vessel,c.VesselId,c.PartTitle,c.Body,c.Situation,c.EVA,Ledger.Number(c.Latitude),Ledger.Number(c.Longitude),Ledger.Number(c.Altitude),Ledger.Number(c.Speed),Ledger.Number(c.Gee),Ledger.Number(c.MET),TimeValue(c.UT),c.Quality,r.Cause,r.Confidence,r.Source,r.Notes,r.History,r.Id,r.Inscription,TimeValue(r.MissionStartUT),TimeValue(r.MissionElapsedTime),CrewMissionTimes.Valid(r.MissionElapsedTime) ? r.MissionTimeEstimated.ToString() : "" }.Select(Ledger.Csv).ToArray()));
             }
             File.WriteAllLines(path, lines, new System.Text.UTF8Encoding(true));
             return path;

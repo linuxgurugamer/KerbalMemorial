@@ -115,6 +115,8 @@ The main casualty view starts in compact mode and displays:
 - Part
 - Celestial body
 
+If a compatible FlightTracker installation is available, both compact and full details also display the number of completed flights, recorded mission time in days, hours and minutes (using the active KSP calendar), and the number of World Firsts when greater than zero. These are FlightTracker's current career totals for the Kerbal, not a snapshot taken at death. Recorded mission time is updated by FlightTracker on vessel recovery. FlightTracker is optional; no additional fields are shown if its API is unavailable.
+
 Enable **Show Full Details** to reveal:
 
 - Additional event information

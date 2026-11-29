@@ -17,6 +17,7 @@ namespace KerbalMemorial
         private Texture2D portrait;
         private CasualtyTracker tracker;
         private Casualty record;
+        private readonly FlightTrackerDetails flightTrackerDetails = new FlightTrackerDetails();
 
         internal void Open(string id, Rect parent)
         {
@@ -83,7 +84,7 @@ namespace KerbalMemorial
         {
             scroll = GUILayout.BeginScrollView(scroll, GUILayout.ExpandHeight(true));
             if (record != null)
-                MemorialWindow.DrawDetailContents(tracker, record, full, wrap, DrawPortrait);
+                MemorialWindow.DrawDetailContents(tracker, record, full, wrap, DrawPortrait, flightTrackerDetails);
             else
             {
                 ReleasePortrait();

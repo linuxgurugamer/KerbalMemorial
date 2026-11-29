@@ -250,3 +250,22 @@ Use a disposable save, with and without Missing Crew Respawn enabled. Back up th
 - Confirm a death with a 2-second fade in both themes. During fade-in, neither Close nor Details should be drawn or clickable. Verify they appear at full opacity without changing the artwork dimensions.
 - Queue multiple fatalities and close the first plaque. Neither footer should be visible while the two plaques overlap; the incoming buttons should appear when its fade and the overlap are finished.
 - With zero fade duration or a manually opened plaque, both buttons must be visible immediately. Verify the final fade-out, delay, pause handling and Flight Results gating remain unchanged.
+
+## Optional FlightTracker career details (0.1.0.66)
+- Without FlightTracker or with an incompatible API, open both the main ledger details and the individual plaque Details window. Verify that all three FlightTracker rows are absent, with no exceptions.
+- With FlightTracker available, verify completed flight count and recorded mission time for a Kerbal with known recovered flights. Check compact and full details in both windows. Verify World Firsts appears only for positive counts. A zero-flight Kerbal must still show the first two rows with zero values.
+- Compare the displayed duration with FlightTracker seconds using six-hour Kerbin days and 24-hour Earth days. Check the zero and whole-day boundaries; partial minutes are truncated.
+- Switch between Kerbals, including historical and respawned records, and change the selected casualty while both windows are open. Verify each window uses its own selected Kerbal and there are no IMGUI layout errors. These values are current career totals, not incident snapshots.
+
+## Individual mission time
+
+- Launch crew, note launch UT, time warp, EVA, board, transfer, dock/undock and kill one crew member. Compare the saved duration to death UT minus original launch UT, not vessel MET.
+- Save and reload mid-mission, then confirm a death on an unloaded vessel or via the external API. Verify the duration survives and does not change with duplicate reports, respawn or archive display.
+- Recover a surviving Kerbal and relaunch; verify the start resets. Test a missing Kerbal who later dies or returns alive.
+- Install the mod on an existing flight; verify the duration is marked estimated. Import a historical death; verify unknown duration.
+- Test both calendars, CSV fields, quickload/revert and KRASH. With and without FlightTracker, verify both details views render without layout errors and completed statistics remain separate.
+
+## Career log summaries (0.1.0.71)
+- Open Show Full Details in the ledger and plaque information windows. Verify the career summary shows the stock flight count and groups repeated entry types and targets. Compare counts with saved CAREER_LOG values.
+- Verify the nested FLIGHT_LOG is summarized separately and its flight header does not override the career flight count.
+- Open historical and archived records, with and without FlightTracker. Verify missing history is identified and compact details are unchanged. Check that CSV and saved history still contain the original log.

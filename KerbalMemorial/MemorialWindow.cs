@@ -36,6 +36,7 @@ namespace KerbalMemorial
         private int tab, filter;
         private string search = "", selected = "", message = "";
         private GUIStyle wrap, incidentStyle;
+        private readonly FlightTrackerDetails flightTrackerDetails = new FlightTrackerDetails();
         private Texture2D detailPortrait;
         private string portraitRecord = "", portraitData = "";
         private static readonly string[] Filters = { "All", "Fatal", "Missing", "Respawned", "Returned", "Archived" };
@@ -484,24 +485,40 @@ namespace KerbalMemorial
         }
         private void DrawDetail(CasualtyTracker tracker, Casualty r)
         {
-            DrawDetailContents(tracker, r, showFullDetails, wrap, DrawPortrait);
+            DrawDetailContents(tracker, r, showFullDetails, wrap, DrawPortrait, flightTrackerDetails);
         }
         // Shared by the main panel and the independently opened plaque information window.
-        internal static void DrawDetailContents(CasualtyTracker tracker, Casualty r, bool full, GUIStyle wrap, Action<Casualty> drawPortrait)
+        internal static void DrawDetailContents(CasualtyTracker tracker, Casualty r, bool full, GUIStyle wrap, Action<Casualty> drawPortrait, FlightTrackerDetails flightTrackerDetails)
         {
             Action<string, string> Field = (key, val) => GUILayout.Label(key + ": " + Value(val), wrap);
             var c = r.Location ?? new Context();
             GUILayout.Label(r.Name + " — " + r.DisplayStatus, wrap);
             drawPortrait(r);
-            // The summary retains the portrait and only the requested text fields.
+            // The summary also includes optional FlightTracker career statistics.
             Field("Date fatality confirmed", Date(r.DeathUT));
             Field("Cause", r.Cause);
             Field("Evidence", r.Source);
             Field("Vessel name", c.Vessel);
             Field("Part", string.IsNullOrEmpty(c.PartTitle) ? c.Part : c.PartTitle);
             Field("Body", c.Body);
+            Field("Mission duration at death", Ledger.FormatMissionDuration(r.MissionElapsedTime, KSPUtil.dateTimeFormatter.Day) +
+                (CrewMissionTimes.Valid(r.MissionElapsedTime) && r.MissionTimeEstimated ? " (estimated)" : ""));
+            flightTrackerDetails.Draw(r.Name, Field);
             if (!full)
                 return;
+
+            GUILayout.Space(8);
+            DrawDetailSeparator(wrap);
+            GUILayout.Label("Career summary", wrap);
+            GUILayout.Label(Ledger.SummarizeCareerLog(r.History), wrap);
+            DrawDetailSeparator(wrap);
+            string flightSummary = Ledger.SummarizeFlightLog(r.History);
+            if (flightSummary != "No flight history available.")
+            {
+                GUILayout.Space(8);
+                GUILayout.Label("Last recorded flight summary", wrap);
+                GUILayout.Label(flightSummary, wrap);
+            }
 
             GUILayout.Space(8);
             GUILayout.Label("Additional details", wrap);
@@ -521,17 +538,28 @@ namespace KerbalMemorial
             Field("Altitude", Metric(c.Altitude, " m"));
             Field("Surface speed", Metric(c.Speed, " m/s"));
             Field("G-force", Metric(c.Gee, " g"));
-            Field("Mission elapsed time", Metric(c.MET, " s"));
+            Field("Vessel mission elapsed time", Metric(c.MET, " s"));
+            Field("Kerbal mission started", Date(r.MissionStartUT));
             Field("Context", Value(c.Quality) + " — " + Date(c.UT));
             GUILayout.Label("Notes");
             var note = GUILayout.TextArea(r.Notes ?? "", GUILayout.MinHeight(65));
             if (note != r.Notes)
                 tracker.EditNote(r, note);
-            if (!string.IsNullOrEmpty(r.History))
+        }
+        private static void DrawDetailSeparator(GUIStyle style)
+        {
+            GUILayout.Space(4);
+            Rect area = GUILayoutUtility.GetRect(0f, 1f, GUILayout.ExpandWidth(true), GUILayout.Height(1f));
+            if (Event.current.type == EventType.Repaint)
             {
-                GUILayout.Label("Career / flight history");
-                GUILayout.Label(r.History, wrap);
+                Color previous = GUI.color;
+                Color ink = style.normal.textColor;
+                ink.a *= 0.6f;
+                GUI.color = previous * ink;
+                GUI.DrawTexture(area, Texture2D.whiteTexture);
+                GUI.color = previous;
             }
+            GUILayout.Space(4);
         }
         private void ReleasePortrait()
         {
@@ -639,6 +667,38 @@ namespace KerbalMemorial
             if (HighLogic.LoadedSceneIsFlight && GUILayout.Button("Outdoor Accident Sign Settings", GUILayout.Width(245)))
                 openOutdoorRequested = true;
             GUILayout.EndScrollView();
+        }
+    }
+
+    // Each details window keeps its own layout snapshot, so the optional World
+    // Firsts row cannot appear or disappear between IMGUI Layout and Repaint.
+    internal sealed class FlightTrackerDetails
+    {
+        private bool available;
+        private int flights;
+        private int worldFirsts;
+        private string missionTime;
+
+        internal void Draw(string kerbalName, Action<string, string> field)
+        {
+            if (Event.current.type == EventType.Layout)
+            {
+                available = !string.IsNullOrEmpty(kerbalName) && FlightTrackerWrapper.IsAvailable;
+                if (available)
+                {
+                    flights = FlightTrackerWrapper.GetNumberOfFlights(kerbalName);
+                    double seconds = FlightTrackerWrapper.GetRecordedMissionTimeSeconds(kerbalName);
+                    missionTime = Ledger.FormatRecordedMissionTime(seconds, KSPUtil.dateTimeFormatter.Day);
+                    worldFirsts = FlightTrackerWrapper.GetNumberOfWorldFirsts(kerbalName);
+                }
+            }
+            if (!available)
+                return;
+
+            field("Number of completed flights", flights.ToString());
+            field("Recorded Mission Time (completed)", missionTime);
+            if (worldFirsts > 0)
+                field("Number of World Firsts", worldFirsts.ToString());
         }
     }
 }

@@ -1,0 +1,17 @@
+Changelog
+
+0.1.0.74
+	Added support for the FlightTracker mod to get some more info about the kerbal
+	Kerbal's mission duration, rather than relying solely on the vessel's mission elapsed time (MET).
+	Mission tracking continues across:
+	- EVA and boarding.
+	- Crew transfers.
+	- Docking and undocking.
+	- Vessel changes.
+	- Time warp.
+	- Saving, loading and restarting KSP.
+	Successful recovery ends the current mission. When a Kerbal dies, their final mission duration is permanently recorded.
+	Replaced the raw career log displayed under Show Full Details with a formatted summary
+
+0.1.0.64
+	Initial release

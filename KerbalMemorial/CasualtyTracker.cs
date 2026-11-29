@@ -40,6 +40,7 @@ namespace KerbalMemorial
         private readonly PortraitCache portraits = new PortraitCache();
         private readonly Dictionary<string, Casualty> archive = new Dictionary<string, Casualty>();
         private readonly Dictionary<string, Context> snapshots = new Dictionary<string, Context>();
+        private readonly CrewMissionTimes missions = new CrewMissionTimes();
         private readonly Dictionary<string, RS> seen = new Dictionary<string, RS>();
         private readonly Dictionary<string, Hint> hints = new Dictionary<string, Hint>();
         // Key by EVA part flight ID, which persists with the EVA vessel across saves.
@@ -81,6 +82,9 @@ namespace KerbalMemorial
             GameEvents.onCrewKilled.Add(Killed);
             GameEvents.onCrewOnEva.Add(CrewOnEva);
             GameEvents.onCrewBoardVessel.Add(CrewBoarded);
+            GameEvents.onLaunch.Add(Launched);
+            GameEvents.onCrewTransferred.Add(CrewTransferred);
+            GameEvents.onVesselRecovered.Add(Recovered);
             GameEvents.onFlightReady.Add(FlightReady);
             GameEvents.onPartDie.Add(PartDied);
             GameEvents.onPartExplode.Add(PartExploded);
@@ -110,6 +114,9 @@ namespace KerbalMemorial
                 GameEvents.onCrewKilled.Remove(Killed);
                 GameEvents.onCrewOnEva.Remove(CrewOnEva);
                 GameEvents.onCrewBoardVessel.Remove(CrewBoarded);
+                GameEvents.onLaunch.Remove(Launched);
+                GameEvents.onCrewTransferred.Remove(CrewTransferred);
+                GameEvents.onVesselRecovered.Remove(Recovered);
                 GameEvents.onFlightReady.Remove(FlightReady);
                 GameEvents.onPartDie.Remove(PartDied);
                 GameEvents.onPartExplode.Remove(PartExploded);
@@ -156,6 +163,7 @@ namespace KerbalMemorial
                     ut >= 0 && !double.IsInfinity(ut))
                     evaDepartures[partId] = ut;
             }
+            Persistence.ReadMissions(node, missions);
             seen.Clear();
             initialized = archiveLoaded = archiveDirty = wasPermanent = archiveCycleAdopted = false;
             Error = null;
@@ -182,6 +190,7 @@ namespace KerbalMemorial
             node.SetValue("initialized", initialized.ToString(), true);
             Persistence.Write(node, Live.Records);
             Persistence.WriteCycles(node, inscriptionCycles);
+            Persistence.WriteMissions(node, missions);
             portraits.Write(node);
             node.RemoveNodes("EVA_DEPARTURE");
             foreach (var departure in evaDepartures.OrderBy(pair => pair.Key))
@@ -226,6 +235,9 @@ namespace KerbalMemorial
             portraits.BeginFlight();
             portraitVessel = null;
             nextPortraitPoll = 0;
+            if (FlightGlobals.Vessels != null)
+                foreach (var vessel in FlightGlobals.Vessels)
+                    CaptureVessel(vessel, "Flight ready");
         }
         public void LateUpdate()
         {
@@ -282,13 +294,15 @@ namespace KerbalMemorial
                     var open = Live.Open(crew.name);
                     if (open != null && (open.Status != status.ToString() && status == RS.Dead))
                         Record(crew, status, false, false, "Roster scan");
-                    else if (open == null && ((known && !Lost(old)) || (!known && Options.importExisting)))
-                        Record(crew, status, false, !known, "Roster scan");
+                    else if (open == null && (missions.Entries.ContainsKey(crew.name) ||
+                        (known && !Lost(old)) || (!known && Options.importExisting)))
+                        Record(crew, status, false, !known && !missions.Entries.ContainsKey(crew.name), "Roster scan");
                 }
                 else if (Alive(status) && ((known && Lost(old)) || (!known && Live.Open(crew.name) != null)))
                     Record(crew, status, false, false, "Roster scan");
                 if (status == RS.Available)
                 {
+                    missions.End(crew.name);
                     snapshots.Remove(crew.name);
                     hints.Remove(crew.name);
                 }
@@ -316,6 +330,10 @@ namespace KerbalMemorial
                 Record(c, newStatus, false, false, "Roster status event");
             if (newStatus == RS.Available)
             {
+                // Recovery and the roster scan end ordinary missions. Do not
+                // discard a start on a transient status change during transfer.
+                if (Lost(oldStatus))
+                    missions.End(c.name);
                 hints.Remove(c.name);
                 snapshots.Remove(c.name);
             }
@@ -327,6 +345,7 @@ namespace KerbalMemorial
                 return;
             Live.Rename(oldName, newName);
             portraits.Rename(oldName, newName);
+            missions.Rename(oldName, newName);
             MoveKey(snapshots, oldName, newName);
             MoveKey(seen, oldName, newName);
             MoveKey(hints, oldName, newName);
@@ -348,6 +367,50 @@ namespace KerbalMemorial
                 d[to] = value;
             }
         }
+        private void Launched(EventReport report)
+        {
+            if (!Active || report == null || report.origin == null)
+                return;
+            Vessel vessel = report.origin.vessel;
+            if (vessel == null)
+                return;
+            foreach (var crew in vessel.GetVesselCrew())
+                if (crew != null && !Lost(crew.rosterStatus))
+                    missions.Observe(crew.name, Now, 0, true);
+            CaptureVessel(vessel, "Launch event");
+        }
+        private void CrewTransferred(GameEvents.HostedFromToAction<ProtoCrewMember, Part> action)
+        {
+            if (!Active || action.host == null || Lost(action.host.rosterStatus))
+                return;
+            if (action.from != null)
+                ObserveMission(action.host.name, action.from.vessel);
+            if (action.to != null)
+            {
+                ObserveMission(action.host.name, action.to.vessel);
+                Store(action.host.name, FromVessel(action.to.vessel, action.to, "Crew transfer event"));
+            }
+        }
+        private void Recovered(ProtoVessel vessel, bool quick)
+        {
+            if (!Active || vessel == null)
+                return;
+            foreach (var crew in vessel.GetVesselCrew())
+                if (crew != null && !Lost(crew.rosterStatus))
+                    missions.End(crew.name);
+        }
+        private void ObserveMission(string name, Vessel vessel)
+        {
+            if (vessel == null || vessel.situation == Vessel.Situations.PRELAUNCH)
+                return;
+            var casualty = Live.Open(name);
+            if (casualty != null && casualty.Fatal)
+                return;
+            double now = Now;
+            if (missions.Entries.TryGetValue(name, out CrewMissionTimes.Entry entry) && entry.StartUT > now)
+                missions.End(name);
+            missions.Observe(name, now, vessel.missionTime);
+        }
         private void CrewOnEva(GameEvents.FromToAction<Part, Part> action)
         {
             if (!Active || action.to == null || action.to.flightID == 0)
@@ -355,7 +418,12 @@ namespace KerbalMemorial
             evaDepartures[action.to.flightID.ToString()] = Now;
             foreach (var crew in action.to.protoModuleCrew)
                 if (crew != null)
+                {
+                    if (action.from != null)
+                        ObserveMission(crew.name, action.from.vessel);
+                    ObserveMission(crew.name, action.to.vessel);
                     Store(crew.name, FromVessel(action.to.vessel, action.to, "EVA departure event"));
+                }
         }
         private void CrewBoarded(GameEvents.FromToAction<Part, Part> action)
         {
@@ -367,6 +435,7 @@ namespace KerbalMemorial
             // even if the next vessel scan has not happened yet.
             foreach (string name in snapshots.Where(pair => pair.Value.PartId == partId).Select(pair => pair.Key).ToArray())
             {
+                ObserveMission(name, action.from.vessel);
                 snapshots.Remove(name);
                 hints.Remove(name);
             }
@@ -682,7 +751,10 @@ namespace KerbalMemorial
                 if (p.Value.VesselId == ctx.VesselId && Math.Abs(Now - p.Value.UT) <= 5)
                     names.Add(p.Key);
             foreach (var name in names)
+            {
+                ObserveMission(name, pv.vesselRef);
                 SetHint(name, "Vessel terminated", "Confirmed", "Tracking Station termination", ctx);
+            }
         }
         private static bool Fresh(Hint hint)
         {
@@ -802,7 +874,10 @@ namespace KerbalMemorial
                     if (p != null)
                         foreach (var c in p.protoModuleCrew)
                             if (c != null && !Lost(c.rosterStatus))
+                            {
+                                ObserveMission(c.name, v);
                                 Store(c.name, FromVessel(v, p, quality));
+                            }
             }
             else if (v.protoVessel != null)
             {
@@ -810,6 +885,7 @@ namespace KerbalMemorial
                     foreach (var c in p.protoModuleCrew)
                         if (c != null && !Lost(c.rosterStatus))
                         {
+                            ObserveMission(c.name, v);
                             var ctx = FromVessel(v, null, quality);
                             ctx.Part = p.partName;
                             ctx.PartTitle = p.partInfo == null ? p.partName : p.partInfo.title;
@@ -831,6 +907,7 @@ namespace KerbalMemorial
                     foreach (var p in v.parts)
                         if (p != null && p.protoModuleCrew.Any(c => c != null && c.name == name))
                         {
+                            ObserveMission(name, v);
                             Store(name, FromVessel(v, p, "Status event"));
                             return;
                         }
@@ -840,6 +917,7 @@ namespace KerbalMemorial
                     foreach (var p in v.protoVessel.protoPartSnapshots)
                         if (p.protoModuleCrew.Any(c => c != null && c.name == name))
                         {
+                            ObserveMission(name, v);
                             var ctx = FromVessel(v, null, "Status event (unloaded)");
                             ctx.Part = p.partName;
                             ctx.PartTitle = p.partInfo == null ? p.partName : p.partInfo.title;
@@ -878,6 +956,16 @@ namespace KerbalMemorial
                 if (!imported && snapshots.TryGetValue(crew.name, out Context ctx) &&
                     (r.Location == null || (!wasFatal && r.Fatal && Ledger.RecentEvaContext(ctx, r.DeathUT, Time.realtimeSinceStartup))))
                     r.Location = ctx.Copy();
+                if (!imported && !wasFatal && r.Fatal)
+                {
+                    // A rapid death may precede the first vessel scan. Use a
+                    // cached observation only if no individual start was recorded.
+                    if (!missions.Entries.ContainsKey(crew.name) && snapshots.TryGetValue(crew.name, out Context missionContext) &&
+                        missionContext.Situation != "PRELAUNCH" && missionContext.UT <= r.DeathUT)
+                        missions.Observe(crew.name, missionContext.UT, missionContext.MET);
+                    missions.Finish(r);
+                    missions.End(crew.name);
+                }
                 if (!imported)
                     ApplyHint(r);
                 if (r.Fatal && r.Location != null && r.Location.EVA == "True")
@@ -888,6 +976,8 @@ namespace KerbalMemorial
             }
             else
             {
+                if (r.Fatal || status == RS.Available)
+                    missions.End(crew.name);
                 snapshots.Remove(crew.name);
                 hints.Remove(crew.name);
             }
@@ -1044,6 +1134,12 @@ namespace KerbalMemorial
             {
                 if (previous.Closed && !copy.Closed)
                     copy.ReturnUT = previous.ReturnUT;
+                if (!CrewMissionTimes.Valid(copy.MissionElapsedTime) && CrewMissionTimes.Valid(previous.MissionElapsedTime))
+                {
+                    copy.MissionStartUT = previous.MissionStartUT;
+                    copy.MissionElapsedTime = previous.MissionElapsedTime;
+                    copy.MissionTimeEstimated = previous.MissionTimeEstimated;
+                }
                 if (string.IsNullOrEmpty(copy.PortraitPng))
                     copy.PortraitPng = previous.PortraitPng;
                 // Reuse only a compatible saved inscription, including random missing messages.

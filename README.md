@@ -16,15 +16,6 @@ KRASH simulations are ignored automatically, and other mods can report confirmed
 
 ---
 
-# Dependencies
-
-- ModuleManager
-- ClickThroughBlocker
-- ToolbarController
-- SpaceTuxLibrary
-
----
-
 # Quick Start
 
 When a Kerbal dies, Kerbal Memorial can automatically display a memorial plaque.
@@ -150,13 +141,25 @@ The main casualty view starts in compact mode and displays:
 - Part
 - Celestial body
 
+If a compatible FlightTracker installation is available, both compact and full details also display the number of completed flights, recorded mission time in days, hours and minutes (using the active KSP calendar), and the number of World Firsts when greater than zero. These are FlightTracker's current career totals for the Kerbal, not a snapshot taken at death. Recorded mission time is updated by FlightTracker on vessel recovery. FlightTracker is optional; no additional fields are shown if its API is unavailable.
+
 Enable **Show Full Details** to reveal:
 
 - Additional event information
 - Flight history
 - Editable notes
 
+Full details summarize the saved stock career log by entry type and optional target, including the recorded number of flights. Repeated entries count individually. The separate last recorded flight summary is shown when available; its entries are not added to the career totals. The summaries work without FlightTracker, including for archived and historical records with saved history. Original history remains in saved records and CSV exports.
+
 Your preferred view is remembered while browsing records.
+
+---
+
+# Individual Mission Duration
+
+Kerbal Memorial tracks each Kerbal's current mission independently of the vessel's mission clock. Mission starts are saved with the active game and retained across EVA, boarding, transfers, docking and undocking. Recovery ends the mission; respawned crew begin a separate mission. On confirmed death the elapsed game time is frozen in the casualty record and, when enabled, the permanent archive. Both Kerbal details views show the duration in days, hours, minutes and seconds using the active game calendar. Full details also show the mission start date and the separate vessel MET. CSV exports include the mission start UT, elapsed seconds and an estimate flag.
+
+For a Kerbal already in flight when tracking begins, the start is estimated from the stock vessel MET and may be inaccurate after earlier vessel changes. Old fatalities without a known start or death time remain unknown. If a missing Kerbal is later confirmed dead, the elapsed duration ends at confirmation, not an inferred earlier death. FlightTracker's completed mission statistics remain separate and optional. KRASH simulation tracking is excluded.
 
 ---
 
