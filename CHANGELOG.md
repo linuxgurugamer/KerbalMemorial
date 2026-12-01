@@ -1,3 +1,83 @@
+## 0.1.0.100
+
+- Assign outdoor memorial sections and accident sign colliders to KSP local scenery (layer 15), rather than inheriting an arbitrary placement raycast layer. Exclude scaled scenery from placement probes and log detected versus assigned layers to diagnose FlightIntegrator solar-flux exceptions at the 7/8 convex wall. Preserve models, placement presets and physical colliders.
+
+## 0.1.0.99
+
+- Limit outdoor memorial selection to five location/shape presets with independent default placement and migrate older wall overrides to the new defaults. Retain row count, width, expansion and themes.
+
+## 0.1.0.98
+
+- Added 7/8 convex outdoor wall models for both row counts.
+
+## 0.1.0.97
+
+- Added Reset All to Defaults to outdoor sign settings, including both memorial locations.
+- Added 3/4 convex outdoor walls for both row counts.
+
+## 0.1.0.96
+
+- Add standard, half-depth and deep convex outdoor wall shapes for both row sizes, including signed curvature expansion and overlap limits.
+
+## 0.1.0.95
+
+- Replace MemorialWindow.cs with user-supplied source.
+
+## 0.1.0.94
+
+- Move three-row memorial assets and part configuration into `ThreeRows`; update runtime and generator paths for both row sizes. Internal part name unchanged.
+
+## 0.1.0.93
+- Rename the Astronaut Complex memorial node to MEMORIALWALL_ASTRONAUTCOMPLEX; migrate legacy saved location and placement overrides on load.
+
+## 0.1.0.92
+- Set default outdoor memorial ground clearance to -0.1 m at Astronaut Complex and 0 m at Flagpole.
+
+## 0.1.0.91
+- Add saved outdoor memorial location selection: Astronaut Complex (existing default) and Flagpole (-165/-134/60). Preserve independent placement offsets and move all wall sections together.
+
+## 0.1.0.90
+- Use bold, readable outdoor site headings and add a horizontal separator above the memorial wall settings. Preserve internal site identifiers.
+
+## 0.1.0.89
+- Restore six-row outdoor wall models alongside three-row models; add saved live row selection for all shapes and adjust capacity and ground offset.
+
+## 0.1.0.88
+- Regenerated flat, curved and half-curve wall models with three rows of six plaques; updated capacity, ground offset and attachment node.
+
+# 0.1.0.87
+- Give outdoor memorial sections independent placement roots, initialize expansion after parenting to KSC scenery, refresh immediately, and log physical section counts and positions for overflow diagnostics.
+
+# 0.1.0.86
+- Automatically expand outdoor memorial walls in 36-plaque sections, to the right by default or left via saved settings. Flat sections extend straight; curved sections match end tangents. Use section-group navigation only when a curved layout approaches a full circle.
+
+# 0.1.0.85
+- Render all 3D memorial plaque lettering in white using an alpha-preserving white font atlas, retaining depth testing and existing text layout.
+
+# 0.1.0.84
+- Add a half-depth (0.25 m) concave outdoor memorial model alongside the flat and existing 0.5 m curved models. Save shape selection and support legacy curvedMemorial overrides. Use depth-tested plaque lettering materials and opaque wall/plaques to prevent rear-facing text bleed-through.
+
+# 0.1.0.83
+- Use reference font metrics and centered, evenly spaced baselines for 3D plaque inscriptions. Add an optional six-section concave outdoor memorial model with rotated plaque anchors and segmented colliders, selectable in Outdoor Accident Sign Settings and saved in placement overrides. Retain flat geometry as the default and preserve placement, themes and indoor GUI typography.
+
+# 0.1.0.82
+- Restore the original 0.1.0.64 GUI memorial wall typography. Use fixed local glyph baselines and reference font heights for 3D plaque names and dates, compressing only exceptionally long lines horizontally. Refresh glyph UVs when the font atlas changes; preserve outdoor wall placement and accident signs.
+
+# 0.1.0.81
+- Restore the original plaque lettering sizes and remove repeated world-bounds fitting. Top-align names and increase the gap before the date on 3D plaques; retain the original GUI name font size with clipping. Lower the outdoor memorial to -0.3 m, retaining its X=-103 m, Y=-108 m and 240-degree bearing.
+
+# 0.1.0.80
+- Fit 3D plaque lettering within separate name and date areas, verify generated text bounds on subsequent refreshes, and clip/fit names on both GUI wall themes. Move the outdoor memorial to X=-103 m, Y=-108 m and lower its base 0.1 m; allow negative memorial clearance in configuration and settings. Keep the Astronaut Complex accident sign enabled.
+
+# 0.1.0.79
+- Move the outdoor memorial wall to X=-104 m, Y=-107 m, retaining its 240-degree bearing. Re-enable the Astronaut Complex accident sign at its existing location.
+
+# 0.1.0.78
+- Add a scene-only outdoor 36-plaque memorial near the Astronaut Complex, at X=-110 m, Y=-95 m, bearing 240 degrees. Share the part plaque renderer, follow the save theme, retain the model colliders, and add live placement and page controls. Disable the overlapping accident sign by default.
+
+# 0.1.0.77
+- Integrate the 36-slot structural memorial wall part with Classic/Alternate stock variants. Populate named plaque anchors from confirmed fatalities in the current ledger, including visible permanent history; update names, dates, portraits and inscriptions in the editor and flight. Add persistent per-part paging and clean up runtime render resources.
+
 # 0.1.0.76
 - Add horizontal separators above and below the career summary in both full casualty detail views.
 

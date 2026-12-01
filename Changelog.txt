@@ -1,6 +1,6 @@
 Changelog
 
-0.1.0.74
+0.1.0.100
 	Added support for the FlightTracker mod to get some more info about the kerbal
 	Kerbal's mission duration, rather than relying solely on the vessel's mission elapsed time (MET).
 	Mission tracking continues across:
@@ -12,6 +12,8 @@ Changelog
 	- Saving, loading and restarting KSP.
 	Successful recovery ends the current mission. When a Kerbal dies, their final mission duration is permanently recorded.
 	Replaced the raw career log displayed under Show Full Details with a formatted summary
+
+	Added an outdoor wall outside the Astronaut Complex.  It can be either flat, concave or convex curved, configurable in the settings
 
 0.1.0.64
 	Initial release

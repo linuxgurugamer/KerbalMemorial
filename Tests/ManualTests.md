@@ -269,3 +269,99 @@ Use a disposable save, with and without Missing Crew Respawn enabled. Back up th
 - Open Show Full Details in the ledger and plaque information windows. Verify the career summary shows the stock flight count and groups repeated entry types and targets. Compare counts with saved CAREER_LOG values.
 - Verify the nested FLIGHT_LOG is summarized separately and its flight header does not override the career flight count.
 - Open historical and archived records, with and without FlightTracker. Verify missing history is identified and compact details are unchanged. Check that CSV and saved history still contain the original log.
+
+## Buildable memorial wall (0.1.0.77)
+
+- Load a save with no fatalities, place Kerbal Memorial Wall from Structural in the VAB/SPH, and check that all 36 recesses remain empty. Check model, attachment nodes, and colliders.
+- Use a save with confirmed fatalities, a missing-only crew member, a returned missing crew member and a respawned fatality. The wall should show only confirmed fatality records, ordered by confirmed death date, with unknown dates last.
+- Verify actual saved portraits, date and name lettering and wrapped inscriptions on both variants; missing portraits/dates should have placeholders. Check front and rear at several viewing angles, including in flight, and ensure none of the text shows through the wall. Confirm the GUI theme is independent of the stock part variant.
+- Switch variants, duplicate the wall in the editor and use symmetry. Verify no duplicate or stale plaque renderers. Launch, rotate the wall, switch vessels, reload, and return to the editor; plaques should follow the part and remain correctly oriented.
+- For 37+ fatalities, use Next/Previous memorial page. Verify row-major order, blank slots on the last page, separate pages for two walls and saved page selection after reloading.
+- Confirm a new death while the wall is loaded; its current page should refresh within approximately one second. Test missing-to-deceased, archive enable/disable, quickload and KRASH exclusion.
+- Delete or destroy a wall, unload its vessel and change scenes; runtime meshes, materials, portraits and template textures should be released. Stock colliders and part mass remain unchanged.
+
+## Outdoor memorial wall
+
+- Enter flight near the Astronaut Complex on Kerbin. Verify the MEMORIALWALL_ASTRONAUTCOMPLEX model is on its plinth, faces 240 degrees, and has the configured -103/-108 offsets and -0.3 m ground clearance. The ordinary Astronaut Complex accident sign should also be present at its unchanged location; verify the two do not overlap.
+- Check all 36 mounting positions, saved portraits, names, dates, inscriptions, empty slots, and collision with the wall/base. Check the Classic/Alternate save theme change.
+- Test 0, 1, 36 and 37 fatalities, missing-only and archived casualties; use page controls. Check a new death appears without recreating the vessel.
+- Enable placement controls; adjust width, height, X/Y and rotation, then Save/Close and return to flight. Verify stable positioning across scene reloads and floating-origin shifts. Confirm the ordinary signs do not shift due to the memorial's bounds.
+- Return to the editor and launch a vessel containing the structural wall part; verify its separate variant and page controls still work.
+- Leave Kerbin and return to KSC; verify no duplicate wall or leaked objects. Check KRASH does not update the plaques with simulated casualties.
+
+- Compare short and long names, names with descenders, and wrapped names on both 3D wall themes and the GUI wall. Names must remain above the date, with the previous readable text size unchanged after refreshes, variant changes, resizing and rotating a wall. Confirm name/date separation and check unusually long GUI names for clipping.
+- Set the memorial height to -0.3 m, save and reload; verify the wall is lowered by 0.3 m and ordinary accident sign height limits and positions are unchanged.
+
+## Consistent plaque baselines (0.1.0.82)
+- Compare the 2D Memorial Wall in both themes against 0.1.0.64: the original name positions, font styles, date/status lines and clipping are restored. The individual plaque window and indoor accident-day signs are unchanged.
+- Populate the outdoor and buildable walls with short and long names, names with descenders (g, j, p, q, y), and dates with different digits and unknown dates. Compare rows: each name must share its fixed local baseline and font height, and each date must share a separate fixed baseline and height. Long names may compress horizontally only. Check both themes, different wall bearings, resizing, page switches, reloads, and floating-origin shifts.
+- Open other GUI windows and change pages to exercise font atlas rebuilds. Check that glyphs remain legible after refresh; compare the typical name size to 0.1.0.79 and verify there are no missing or scrambled characters, duplicate meshes or leaks.
+
+## Curved outdoor wall and inscription alignment (0.1.0.83)
+- Compare short, long, wrapped and descender-heavy inscriptions on both 3D plaque themes. Single-line inscriptions should share their vertical baseline; wrapped inscriptions should form a centered block with consistent line spacing. Confirm names and dates retain their previous size and position. Check font atlas refresh, paging, and the flat buildable wall.
+- In Outdoor Accident Sign Settings, select Curved on MEMORIALWALL_ASTRONAUTCOMPLEX. Verify all 36 anchors follow the six shallow sections, the front faces inward toward the center of the concavity, plaques stay flush and readable, and the base and cap follow the curve. Check collisions across seams. Switch between Classic and Alternate, adjust width and bearing, and verify placement and ground clearance. Switch back to Flat, save/reload both choices, and confirm other signs and the buildable flat model remain unchanged.
+
+## Half-curve wall and rear visibility (0.1.0.84)
+
+- Choose Half curve and compare against Curved and Flat at the same width and bearing. Check all 36 anchors, base placement and colliders. Save and reload each shape; verify old curvedMemorial=true overrides still select Curved.
+- View each shape from the front, rear and side in both themes, with names, dates, multiline inscriptions, portraits and missing portraits. No letters should show through the opaque rear or from behind a neighboring section. Confirm font sizing and placement are unchanged and check after a font-atlas rebuild. Repeat with the buildable part.
+
+## White 3D plaque lettering (0.1.0.85)
+
+- Check names, dates, inscriptions and missing portrait labels appear white on both themes, for all outdoor shapes and the buildable wall. Check the rear is still opaque and text cannot be seen through it. Compare font sizes and baselines with 0.1.0.84.
+- Switch pages/themes, trigger font atlas rebuilds, and reload flight; confirm lettering remains white and glyphs are not corrupted. Check KSP.log for any white lettering atlas readback warnings.
+
+## Outdoor expansion
+- Verify 0, 36, 37, 72 and 73 fatalities produce 1, 1, 2, 2 and 3 sections.
+- Face the plaques and verify right expansion, then select Left and verify mirrored placement.
+- Check flat alignment and both curved end tangents, gaps, colliders and plaque readability.
+- Change theme, width, rotation and direction; save/reload and quickload fewer casualties.
+- Fill a curved layout beyond its safe arc and verify section-group navigation.
+- Verify buildable part paging remains unchanged.
+
+## Outdoor overflow regression (0.1.0.87)
+- With 39 fatalities, verify two physical sections, 36 and 3 plaques respectively, without page navigation. Repeat all shapes and both directions. Check KSP.log for Outdoor expansion and Outdoor section created messages.
+
+## Three-row models (0.1.0.88)
+- Verify all three shapes have 18 slots, unchanged plaque size and width, and correct ground clearance. With 39 fatalities verify three sections (18, 18, 3). Check both themes and buildable part pagination.
+
+
+With 39 fatalities, switch between 3 and 6 rows for each shape: expect 18+18+3 or 36+3 plaques, correct ground clearance, no duplicate sections, and saved selection after reload. Verify left/right expansion and both themes.
+
+
+## Outdoor settings headings (0.1.0.90)
+- Open Outdoor Accident Sign Settings with placement controls both hidden and shown. Verify all site headings are bold, the seven renamed sites have readable labels, and a horizontal line appears immediately above Memorial Wall. Verify scrolling, placement controls, and saved overrides remain functional.
+
+- Switch Memorial Wall Location between Astronaut Complex and Flagpole with 39 fatalities. Verify only the selected location has wall sections, the Flagpole defaults are -165/-134/60, and all plaques and wall design carry over. Edit offsets at each location, switch back, save and reload; verify independent placement and selected location persist.
+
+- With no saved placement overrides, verify Astronaut Complex clearance is -0.1 m and Flagpole clearance is 0 m. Verify saved custom clearances still take precedence.
+
+- Load legacy outdoor settings with memorialLocation = MEMORIALWALL and a MEMORIALWALL override node. Verify Astronaut Complex is selected and its placement is retained; save and verify the new node name is written. Verify Flagpole remains unchanged.
+
+## Convex outdoor walls (0.1.0.96)
+
+- Select each convex depth with both row sizes and themes. Verify outward curvature, flush plaques, collisions and ground placement. With 39 fatalities verify 3 or 2 physical sections respectively, matching tangents in both expansion directions. Verify saved shape and section-group navigation near a full circle. Switch to existing concave and flat shapes.
+
+## Outdoor reset and 3/4 convex (0.1.0.97)
+
+- Change placement and design settings at both memorial locations and several signs. Click Reset All to Defaults, then Confirm Reset. Verify configured values, Astronaut Complex selection, live rebuild and persistence after restart. Verify Save or Close without confirming does not reset.
+- Select 3/4 convex for both row sizes and themes; verify 0.375 m outward depth, plaque alignment, collisions and expansion in both directions. Restart and verify selection persists.
+
+## 7/8 convex (0.1.0.98)
+
+- Select 7/8 convex for both row sizes and themes; verify 0.4375 m outward depth, plaque alignment, colliders, expansion in both directions and persistence after restart.
+
+## Outdoor memorial presets (0.1.0.99)
+
+- Verify exactly five choices are available: Astronaut Complex Flat and Half curve; Flagpole Curved, Convex and 7/8 convex. No separate shape selector.
+- Confirm each initial placement matches the README table, with one wall location active and no duplicate sections after switching.
+- Verify width, rows, expansion direction and both themes still work. Advanced position controls remain hidden by default.
+- Adjust one preset, save, switch to another, return and reload; verify independent saved placement. Reset All to Defaults restores all five presets and selects Astronaut Complex Flat.
+- Upgrade legacy settings at each location: verify supported shapes are mapped, unsupported shapes use the location fallback, new wall coordinates replace legacy ones, and accident sign overrides remain unchanged.
+- In new-format overrides, change wallShape manually; verify the configured preset shape still takes precedence.
+
+## Outdoor scenery / solar flux regression (0.1.0.100)
+
+- In daylight near KSC, select Flagpole - 7/8 convex. Verify the wall appears, its colliders remain solid, and no recurring `FlightIntegrator.CalculateSunBodyFlux` exceptions occur. Repeat with three and six rows, both themes, additional expanded sections, and after save/reload or scene changes.
+- Switch between all five presets and check ordinary outdoor accident signs, including collisions on EVA. Confirm wall/section logs report assigned scenery layer 15 and the detected placement layers. Confirm no scaled scenery (layer 10) placement hits are used. Check normal solar flux on nearby vessels; the patch does not modify FlightIntegrator or suppress its exceptions.
+- If the exception persists, retain the placement/section log lines and full KSP.log, active vessel position, time of day and selected row count, for further investigation.

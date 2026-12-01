@@ -13,6 +13,18 @@ internal static class LedgerTests
     }
     public static void Main()
     {
+        var wallFirst = new Casualty { Id = "first", Name = "Jeb", Status = "Dead", UT = 5, DeathUT = 10 };
+        var wallSecond = new Casualty { Id = "second", Name = "Bill", ReportedKilled = true, UT = 1, DeathUT = 20 };
+        var wallRespawn = new Casualty { Id = "respawn", Name = "Val", Status = "Dead", UT = 30, ReturnUT = 40 };
+        var wallUnknown = new Casualty { Id = "unknown", Name = "Bob", Status = "Dead" };
+        var wallMissing = new Casualty { Id = "missing", Name = "Missing", Status = "Missing", UT = 0 };
+        var wallReturned = new Casualty { Id = "returned", Name = "Returned", Status = "Missing", ReturnUT = 6 };
+        var wallRecords = Ledger.WallFatalities(new[] { wallUnknown, wallMissing, wallRespawn, wallSecond, wallFirst, wallReturned, null });
+        Check(wallRecords.Select(r => r.Id).SequenceEqual(new[] { "first", "second", "respawn", "unknown" }), "Wall shows confirmed deaths, including respawned, sorted by confirmed death date");
+        Check(Ledger.WallFatalities(null).Count == 0, "Unavailable ledger is empty");
+        Check(Ledger.WallFatalities(new[] { new Casualty { Id = "b", Name = "Same", Status = "Dead", UT = 1 }, new Casualty { Id = "a", Name = "Same", Status = "Dead", UT = 1 } }).First().Id == "a", "Wall ties use stable record IDs");
+        Check(Ledger.WallPageCount(0) == 1 && Ledger.WallPageCount(1) == 1 && Ledger.WallPageCount(18) == 1, "Wall has at least one page and capacity 18");
+        Check(Ledger.WallPageCount(19) == 2 && Ledger.WallPageCount(36) == 2 && Ledger.WallPageCount(37) == 3, "Overflow is paged, not dropped");
         string career = "flight = 5\n0 = Launch\n0 = Orbit,Kerbin\n1 = Orbit,kerbin\n2 = Land,Mun\n2 = Land,Mun\n3 = Land,Minmus\n3 = ExitVessel,Mun\ninvalid\nnotaflight = Land,Eve\n-1 = Land,Duna\n4 = ,Kerbin\n4 = Launch";
         string expectedCareer = string.Join(Environment.NewLine, new[] { "Number of flights: 5", "", "ExitVessel:", "    Mun: 1", "Land:", "    Minmus: 1", "    Mun: 2", "Launch:", "    2", "Orbit:", "    Kerbin: 2" });
         Check(Ledger.SummarizeCareerLog(career) == expectedCareer, "Career summary groups case-insensitive types and targets and sorts them");

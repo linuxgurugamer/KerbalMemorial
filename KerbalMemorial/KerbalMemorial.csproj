@@ -70,6 +70,9 @@
     <Compile Include="RegisterToolbar.cs" />
     <Compile Include="SafetySignArtwork.cs" />
     <Compile Include="MemorialWindow.cs" />
+    <Compile Include="ModuleMemorialWall.cs" />
+    <Compile Include="MemorialPlaqueRenderer.cs" />
+    <Compile Include="OutdoorMemorialWall.cs" />
     <Compile Include="MemorialWallWindow.cs" />
     <Compile Include="PlaqueInfoWindow.cs" />
     <Compile Include="IndividualPlaqueWindow.cs" />

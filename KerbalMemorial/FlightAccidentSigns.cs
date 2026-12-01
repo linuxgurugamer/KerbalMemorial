@@ -15,13 +15,27 @@ namespace KerbalMemorial
     public sealed class FlightAccidentSigns : MonoBehaviour
     {
         private const string Prefix = "[KerbalMemorial] Outdoor sign: ";
+        // These are local, solid scenery objects, not scaled celestial bodies.
+        // Never copy the physics layer of a placement raycast hit onto them.
+        internal const int LocalSceneryLayer = 15;
+        private const int ScaledSceneryLayer = 10;
+        private static readonly int PlacementRaycastMask = Physics.DefaultRaycastLayers & ~(1 << ScaledSceneryLayer);
         private Site[] sites = new Site[0];
+        private string memorialLocation = "MEMORIALWALL_ASTRONAUTCOMPLEX";
+        private string layoutMemorialLocation = "MEMORIALWALL_ASTRONAUTCOMPLEX";
+
+        private bool IsActiveSite(Site site)
+        {
+            return !site.IsMemorial || string.Equals(site.Name, memorialLocation, StringComparison.OrdinalIgnoreCase);
+        }
         internal static FlightAccidentSigns Instance { get; private set; }
         private const float OffsetLimit = 1000f;
         private const string OverrideNode = "KERBAL_MEMORIAL_OUTDOOR_SIGN_SETTINGS";
+        private const string PresetVersion = "1";
         private Rect settingsRect = new Rect(60f, 90f, 580f, 480f);
         private Vector2 settingsScroll;
         private bool settingsOpen, settingsDirty;
+        private bool confirmReset;
         private bool showPlacementControls;
         private bool showPlacementControlsForLayout;
         private string settingsMessage = "";
@@ -31,7 +45,7 @@ namespace KerbalMemorial
         private Material faceMaterial, steelMaterial;
         private Mesh boardMesh, postMesh;
         private string lastLine;
-        private float nextSearch, nextRefresh;
+        private float nextSearch, nextRefresh, nextMemorialRefresh;
 
         private void LateUpdate()
         {
@@ -47,7 +61,12 @@ namespace KerbalMemorial
             }
             foreach (Site site in sites)
             {
-                if (site.Board != null && (site.Building == null || !site.Building.gameObject.activeInHierarchy || site.Building.IsDestroyed))
+                if (!IsActiveSite(site))
+                {
+                    site.Clear();
+                    continue;
+                }
+                if ((site.Board != null || site.Memorial != null) && (site.Board == null || site.Building == null || !site.Building.gameObject.activeInHierarchy || site.Building.IsDestroyed))
                     site.Clear();
                 if (site.PlacementChanged)
                 {
@@ -77,7 +96,7 @@ namespace KerbalMemorial
                 nextSearch = now + 3f;
                 foreach (Site site in sites)
                 {
-                    if (site.Enabled && site.Board == null)
+                    if (IsActiveSite(site) && site.Enabled && site.Board == null)
                     {
                         try
                         {
@@ -93,6 +112,15 @@ namespace KerbalMemorial
                             }
                         }
                     }
+                }
+            }
+            if (now >= nextMemorialRefresh)
+            {
+                nextMemorialRefresh = now + 1f;
+                foreach (Site site in sites)
+                {
+                    if (site.Memorial != null)
+                        site.Memorial.Refresh(ref site.MemorialPage);
                 }
             }
             if (texture == null || now < nextRefresh)
@@ -125,6 +153,8 @@ namespace KerbalMemorial
 
                     var site = new Site(node.name);
                     site.Load(node);
+                    site.Defaults = new Site(node.name);
+                    site.Defaults.Load(node);
                     configuredSites.Add(site);
                 }
             }
@@ -245,9 +275,22 @@ namespace KerbalMemorial
             return result;
         }
 
+        private static bool IsOutdoorDecoration(Transform item)
+        {
+            while (item != null)
+            {
+                if (item.name.StartsWith("KerbalMemorial ", StringComparison.Ordinal) &&
+                    (item.name.EndsWith(" outdoor accident sign", StringComparison.Ordinal) ||
+                     item.name.EndsWith(" outdoor memorial wall", StringComparison.Ordinal)))
+                    return true;
+                item = item.parent;
+            }
+            return false;
+        }
+
         private static void AddRenderer(System.Collections.Generic.List<Renderer> result, Renderer renderer)
         {
-            if (!(renderer is MeshRenderer || renderer is SkinnedMeshRenderer) || !renderer.enabled || !renderer.gameObject.activeInHierarchy || result.Contains(renderer))
+            if (!(renderer is MeshRenderer || renderer is SkinnedMeshRenderer) || !renderer.enabled || !renderer.gameObject.activeInHierarchy || result.Contains(renderer) || IsOutdoorDecoration(renderer.transform))
                 return;
             result.Add(renderer);
         }
@@ -304,7 +347,7 @@ namespace KerbalMemorial
 
         private static bool BelongsToBuilding(Collider collider, DestructibleBuilding building)
         {
-            if (collider == null || collider.isTrigger)
+            if (collider == null || collider.isTrigger || IsOutdoorDecoration(collider.transform))
                 return false;
             if (collider.GetComponentInParent<DestructibleBuilding>() == building)
                 return true;
@@ -341,7 +384,7 @@ namespace KerbalMemorial
                 float y = Mathf.Min(frontage.max.y - .1f, floorY + height);
                 Vector3 origin = reference + rotation * new Vector3(side, y, startZ);
                 float nearest = float.PositiveInfinity;
-                foreach (RaycastHit hit in Physics.RaycastAll(origin, forward, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                foreach (RaycastHit hit in Physics.RaycastAll(origin, forward, distance, PlacementRaycastMask, QueryTriggerInteraction.Ignore))
                 {
                     if (!BelongsToBuilding(hit.collider, building) || hit.distance >= nearest ||
                         Vector3.Dot(hit.normal, -forward) < .35f)
@@ -358,18 +401,18 @@ namespace KerbalMemorial
             return false;
         }
 
-        // Use the physical ground's layer as a fallback if the facade has no
-        // matching collider. Keep the visible meshes on the original render layer.
+        // Sample the physical ground, not scaled-space bodies. The returned
+        // layer is diagnostic only; outdoor colliders use LocalSceneryLayer.
         private static bool Ground(Vector3 origin, Vector3 up, float distance, out Vector3 point, out int layer)
         {
             point = Vector3.zero;
             layer = 0;
             float nearest = float.PositiveInfinity;
-            foreach (RaycastHit hit in Physics.RaycastAll(origin, -up, distance, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            foreach (RaycastHit hit in Physics.RaycastAll(origin, -up, distance, PlacementRaycastMask, QueryTriggerInteraction.Ignore))
             {
                 if (hit.collider == null || hit.distance >= nearest || Vector3.Dot(hit.normal, up) < .75f)
                     continue;
-                if (hit.collider.GetComponentInParent<Part>() != null || hit.collider.GetComponentInParent<DestructibleBuilding>() != null)
+                if (hit.collider.GetComponentInParent<Part>() != null || hit.collider.GetComponentInParent<DestructibleBuilding>() != null || IsOutdoorDecoration(hit.collider.transform))
                     continue;
                 nearest = hit.distance;
                 point = hit.point;
@@ -412,7 +455,7 @@ namespace KerbalMemorial
             Vector3 signNormal = (north * Mathf.Cos(facingAngle) + east * Mathf.Sin(facingAngle)).normalized;
             Quaternion rotation = Quaternion.LookRotation(-signNormal, up);
             Vector3 right = rotation * Vector3.right;
-            float width = site.Width;
+            float width = site.IsMemorial ? 4f : site.Width;
             float height = width * SafetySignArtwork.WorldAspect;
             float thickness = Mathf.Clamp(width * .035f, .025f, .18f);
             float diameter = Mathf.Clamp(width * .075f, .035f, .4f);
@@ -429,6 +472,11 @@ namespace KerbalMemorial
             float frontDistance = site.FrontOffset + postDepth + diameter * .8f;
             Vector3 center = bounds.center + frontageRight * side + normal * (-frontZ + frontDistance) + up * frontage.center.y;
             center += east * site.XOffset + north * site.YOffset;
+            if (site.IsMemorial)
+            {
+                CreateMemorial(site, building, layer, collisionLayer, foundFacade, center, up, right, rotation, frontage.extents.y);
+                return;
+            }
             Vector3[] feet = new Vector3[2];
             for (int i = 0; i < 2; ++i)
             {
@@ -444,7 +492,7 @@ namespace KerbalMemorial
             EnsureArtwork();
             site.Building = building;
             site.Board = new GameObject("KerbalMemorial " + site.Name + " outdoor accident sign");
-            site.Board.layer = layer;
+            site.Board.layer = layer == ScaledSceneryLayer ? LocalSceneryLayer : layer;
             site.Board.transform.position = center;
             site.Board.transform.rotation = rotation;
             // One closed board mesh: only the outward front face carries
@@ -459,7 +507,7 @@ namespace KerbalMemorial
             properties.SetTexture("_MainTex", texture);
             properties.SetVector("_MainTex_ST", new Vector4(1f, 1f, 0f, 0f));
             boardRenderer.SetPropertyBlock(properties, 0);
-            AddSolidCollider(backing, collisionLayer);
+            AddSolidCollider(backing);
             if (site.PostMounted)
             {
                 for (int i = 0; i < 2; ++i)
@@ -471,10 +519,10 @@ namespace KerbalMemorial
                     float footHeight = Mathf.Min(diameter * .35f, length);
                     GameObject post = Geometry("Support post " + (i + 1), site.Board.transform, postMesh, steelMaterial,
                         new Vector3(x, bottom + length * .5f, postDepth), new Vector3(diameter, length, diameter));
-                    AddSolidCollider(post, collisionLayer);
+                    AddSolidCollider(post);
                     GameObject foot = Geometry("Support foot " + (i + 1), site.Board.transform, postMesh, steelMaterial,
                         new Vector3(x, bottom + footHeight * .5f, postDepth), new Vector3(diameter * 1.6f, footHeight, diameter * 1.6f));
-                    AddSolidCollider(foot, collisionLayer);
+                    AddSolidCollider(foot);
                 }
             }
             // Preserve world size when parenting; inherit facility relocation,
@@ -487,7 +535,42 @@ namespace KerbalMemorial
                 "; renderer enabled=" + boardRenderer.enabled + "; scale=" + backing.transform.lossyScale);
             Log.Info(Prefix + site.Name + " placed at " + center + " on " + building.id +
                 "; frontage=" + (foundFacade ? "wall collider" : "bounds fallback") +
-                "; render layer=" + layer + "; collision layer=" + collisionLayer);
+                "; render layer=" + site.Board.layer + "; detected collision layer=" + collisionLayer +
+                "; assigned collision layer=" + LocalSceneryLayer);
+        }
+
+        private static void CreateMemorial(Site site, DestructibleBuilding building, int layer,
+            int collisionLayer, bool foundFacade, Vector3 center, Vector3 up, Vector3 right,
+            Quaternion rotation, float frontageHalfHeight)
+        {
+            float scale = site.Width / OutdoorMemorialWall.ModelWidth;
+            // The native model includes a plinth. Sample its base footprint,
+            // not the accident sign's supports, and put the bottom on the floor.
+            float floor = float.NegativeInfinity;
+            for (int i = -1; i <= 1; ++i)
+            {
+                Vector3 origin = center + right * (i * site.Width * .45f) + up * (frontageHalfHeight + 10f);
+                if (i != 0)
+                    origin += rotation * Vector3.back * (OutdoorMemorialWall.CurveDepth(site.WallShape) * scale);
+                if (!Ground(origin, up, 2f * frontageHalfHeight + 100f, out Vector3 point, out int groundLayer))
+                    return;
+                floor = Mathf.Max(floor, Vector3.Dot(point - center, up));
+                if (!foundFacade)
+                    collisionLayer = groundLayer;
+            }
+            center += up * (floor + site.Clearance + OutdoorMemorialWall.BaseOffset(site.WallRows) * scale);
+            site.Building = building;
+            site.Board = new GameObject("KerbalMemorial " + site.Name + " outdoor memorial wall");
+            site.Board.layer = LocalSceneryLayer;
+            site.Board.transform.position = center;
+            site.Board.transform.rotation = rotation;
+            site.Board.transform.SetParent(building.transform, true);
+            site.Memorial = new OutdoorMemorialWall(site.Board.transform, scale, site.WallShape, site.ExpandLeft, site.WallRows);
+            site.Memorial.Refresh(ref site.MemorialPage);
+            site.Warned = false;
+            Log.Info(Prefix + site.Name + " memorial wall placed at " + center + " on " + building.id +
+                "; shape=" + site.WallShape + "; detected render layer=" + layer +
+                "; detected collision layer=" + collisionLayer + "; assigned scenery layer=" + LocalSceneryLayer);
         }
 
         private static GameObject Geometry(string name, Transform parent, Mesh mesh, Material material, Vector3 position, Vector3 scale)
@@ -505,11 +588,11 @@ namespace KerbalMemorial
             return item;
         }
 
-        private static void AddSolidCollider(GameObject item, int layer)
+        private static void AddSolidCollider(GameObject item)
         {
-            // Match stock scenery's physics layer without changing visibility.
+            // Use KSP's local scenery layer, never the raycast hit's layer.
             var solid = new GameObject("Solid collider");
-            solid.layer = layer;
+            solid.layer = LocalSceneryLayer;
             solid.transform.SetParent(item.transform, false);
             var collider = solid.AddComponent<BoxCollider>();
             collider.size = Vector3.one;
@@ -606,14 +689,82 @@ namespace KerbalMemorial
                 ConfigNode root = file == null ? null : file.GetNode(OverrideNode);
                 if (root == null)
                     throw new IOException("Invalid outdoor sign settings file.");
+                string selected = root.GetValue("memorialLocation");
+                bool legacy = root.GetValue("memorialPresetVersion") != PresetVersion;
+                if (string.Equals(selected, "MEMORIALWALL", StringComparison.OrdinalIgnoreCase))
+                    selected = "MEMORIALWALL_ASTRONAUTCOMPLEX";
+                if (legacy)
+                {
+                    // Old location nodes shared arbitrary shapes and offsets.
+                    // Migrate the selection, but start with the new preset placement.
+                    bool flagpole = string.Equals(selected, "MEMORIALWALL_FLAGPOLE", StringComparison.OrdinalIgnoreCase);
+                    ConfigNode previous = root.GetNode(flagpole ? "MEMORIALWALL_FLAGPOLE" : "MEMORIALWALL_ASTRONAUTCOMPLEX");
+                    if (previous == null && !flagpole)
+                        previous = root.GetNode("MEMORIALWALL");
+                    var oldDesign = new Site("legacy");
+                    if (previous != null)
+                        oldDesign.LoadWallShape(previous);
+                    if (flagpole)
+                    {
+                        selected = oldDesign.WallShape == MemorialWallShape.Convex ? "MEMORIALWALL_FLAGPOLE_CONVEX" :
+                            oldDesign.WallShape == MemorialWallShape.SevenEighthsConvex ? "MEMORIALWALL_FLAGPOLE_SEVENEIGHTHSCONVEX" :
+                            "MEMORIALWALL_FLAGPOLE";
+                    }
+                    else
+                    {
+                        selected = oldDesign.WallShape == MemorialWallShape.ShallowCurved ? "MEMORIALWALL_ASTRONAUTCOMPLEX_HALFCURVE" :
+                            "MEMORIALWALL_ASTRONAUTCOMPLEX";
+                    }
+                    foreach (Site site in sites)
+                    {
+                        if (site.IsMemorial && previous != null)
+                        {
+                            site.WallRows = oldDesign.WallRows;
+                            site.ExpandLeft = oldDesign.ExpandLeft;
+                            site.Width = Site.Read(previous, "widthMeters", site.Width, .5f, 30f);
+                        }
+                    }
+                    settingsDirty = true;
+                }
                 foreach (Site site in sites)
-                    site.ApplyOverrides(root.GetNode(site.Name));
+                {
+                    if (site.IsMemorial && string.Equals(site.Name, selected, StringComparison.OrdinalIgnoreCase))
+                        memorialLocation = site.Name;
+                    if (!legacy || !site.IsMemorial)
+                        site.ApplyOverrides(root.GetNode(site.Name));
+                }
             }
             catch (Exception e)
             {
                 settingsMessage = "Load failed: " + e.Message;
                 Log.Warning(Prefix + settingsMessage);
             }
+        }
+
+        private void ResetAllDefaults()
+        {
+            foreach (Site site in sites)
+            {
+                Site defaults = site.Defaults;
+                site.XOffset = defaults.XOffset;
+                site.YOffset = defaults.YOffset;
+                site.RotationDegrees = defaults.RotationDegrees;
+                site.Width = defaults.Width;
+                site.Clearance = defaults.Clearance;
+                site.PostMounted = defaults.PostMounted;
+                site.WallShape = defaults.WallShape;
+                site.WallRows = defaults.WallRows;
+                site.ExpandLeft = defaults.ExpandLeft;
+                site.MemorialPage = 0;
+                site.ResetText();
+                site.PlacementChanged = true;
+            }
+            memorialLocation = "MEMORIALWALL_ASTRONAUTCOMPLEX";
+            nextSearch = 0f;
+            nextMemorialRefresh = 0f;
+            settingsDirty = true;
+            if (SaveOverrides())
+                settingsMessage = "All outdoor sign settings restored to defaults.";
         }
 
         private bool SaveOverrides()
@@ -624,6 +775,8 @@ namespace KerbalMemorial
             {
                 var file = new ConfigNode();
                 var root = file.AddNode(OverrideNode);
+                root.AddValue("memorialLocation", memorialLocation);
+                root.AddValue("memorialPresetVersion", PresetVersion);
                 foreach (Site site in sites)
                 {
                     var node = root.AddNode(site.Name);
@@ -634,6 +787,12 @@ namespace KerbalMemorial
                     node.AddValue("widthMeters", FormatNumber(site.Width));
                     node.AddValue("heightAboveGround", FormatNumber(site.Clearance));
                     node.AddValue("postMounted", site.PostMounted ? "true" : "false");
+                    if (site.IsMemorial)
+                    {
+                        node.AddValue("wallShape", site.WallShape.ToString());
+                        node.AddValue("expandLeft", site.ExpandLeft);
+                        node.AddValue("wallRows", site.WallRows);
+                    }
                 }
                 string path = SettingsPath;
                 string temp = path + ".tmp";
@@ -668,6 +827,7 @@ namespace KerbalMemorial
                 site.ResetText();
             showPlacementControls = false;
             showPlacementControlsForLayout = false;
+            confirmReset = false;
             settingsOpen = true;
         }
 
@@ -683,12 +843,29 @@ namespace KerbalMemorial
                 "Outdoor Accident Sign Settings", GUILayout.Width(settingsRect.width), GUILayout.Height(settingsRect.height));
         }
 
+        private static string SiteDisplayName(string name)
+        {
+            switch (name.ToUpperInvariant())
+            {
+                case "RANDD": return "R & D";
+                case "TRACKINGSTATION": return "Tracking Station";
+                case "CENTRALBUILDING": return "Central Building";
+                case "ADMINISTRATION": return "Administration";
+                case "MISSIONCONTROL": return "Mission Control";
+                case "ASTRONAUTCOMPLEX": return "Astronaut Complex";
+                case "MEMORIALWALL_ASTRONAUTCOMPLEX":
+                case "MEMORIALWALL_FLAGPOLE": return "Memorial Wall";
+                default: return name;
+            }
+        }
+
         private void DrawSettings(int id)
         {
             // Keep the conditional IMGUI layout consistent across input and repaint events.
             if (Event.current.type == EventType.Layout)
             {
                 showPlacementControlsForLayout = showPlacementControls;
+                layoutMemorialLocation = memorialLocation;
             }
             showPlacementControls = GUILayout.Toggle(showPlacementControls, "Show position and rotation");
             if (showPlacementControlsForLayout)
@@ -704,13 +881,23 @@ namespace KerbalMemorial
                 }
             }
             settingsScroll = GUILayout.BeginScrollView(settingsScroll, GUILayout.ExpandHeight(true));
+            var sectionTitleStyle = new GUIStyle(GUI.skin.label) { fontStyle = FontStyle.Bold };
             foreach (Site site in sites)
             {
+                if (site.IsMemorial && !string.Equals(site.Name, layoutMemorialLocation, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (site.IsMemorial)
+                {
+                    Rect separator = GUILayoutUtility.GetRect(0f, 1f, GUILayout.ExpandWidth(true));
+                    if (Event.current.type == EventType.Repaint)
+                        GUI.DrawTexture(separator, Texture2D.whiteTexture);
+                    GUILayout.Space(6f);
+                }
                 bool changed = false;
                 using (new GUILayout.HorizontalScope())
                 {
                     string status = !site.Enabled ? " (off)" : site.Board == null ? " (unloaded)" : "";
-                    GUILayout.Label(site.Name + status, GUILayout.Width(150f));
+                    GUILayout.Label((site.IsMemorial ? "Memorial Wall" : SiteDisplayName(site.Name)) + status, sectionTitleStyle, GUILayout.Width(150f));
                     if (showPlacementControlsForLayout)
                     {
                         changed |= NumberField(ref site.XOffset, ref site.XText, -OffsetLimit, OffsetLimit, 1f);
@@ -718,16 +905,86 @@ namespace KerbalMemorial
                         changed |= NumberField(ref site.RotationDegrees, ref site.RotationText, 0f, 360f, 5f);
                     }
                 }
-                changed |= DimensionSlider("Width", ref site.Width, 1f, 5f);
-                changed |= DimensionSlider("Height above ground", ref site.Clearance, .1f, 10f);
-                using (new GUILayout.HorizontalScope())
+                if (site.IsMemorial)
                 {
-                    GUILayout.Label("Mounting", GUILayout.Width(150f));
-                    bool posts = GUILayout.SelectionGrid(site.PostMounted ? 1 : 0, new[] { "Wall", "Posts" }, 2) == 1;
-                    if (posts != site.PostMounted)
+                    var locations = new List<Site>();
+                    var labels = new List<string>();
+                    foreach (Site location in sites)
                     {
-                        site.PostMounted = posts;
-                        changed = true;
+                        if (!location.IsMemorial) continue;
+                        locations.Add(location);
+                        labels.Add(location.PresetLabel ?? location.Name);
+                    }
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Wall preset", GUILayout.Width(100f));
+                        int current = locations.IndexOf(site);
+                        int selected = GUILayout.SelectionGrid(current, labels.ToArray(), 1);
+                        if (selected >= 0 && selected < locations.Count && selected != current)
+                        {
+                            Site target = locations[selected];
+                            // Keep the selected preset's own shape and placement.
+                            // Carry over size, row count and expansion preference.
+                            target.WallRows = site.WallRows;
+                            target.ExpandLeft = site.ExpandLeft;
+                            target.Width = site.Width;
+                            target.MemorialPage = 0;
+                            target.ResetText();
+                            target.PlacementChanged = true;
+                            memorialLocation = target.Name;
+                            GUI.FocusControl(null);
+                            nextSearch = 0f;
+                            settingsDirty = true;
+                            settingsMessage = "";
+                        }
+                    }
+                }
+                changed |= DimensionSlider("Width", ref site.Width, 1f, site.IsMemorial ? 10f : 5f);
+                changed |= DimensionSlider("Height above ground", ref site.Clearance, site.IsMemorial ? -2f : .1f, 10f);
+                if (site.IsMemorial)
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Plaque rows", GUILayout.Width(150f));
+                        int rows = GUILayout.SelectionGrid(site.WallRows == 6 ? 1 : 0, new[] { "3 rows", "6 rows" }, 2) == 1 ? 6 : 3;
+                        if (rows != site.WallRows) { site.WallRows = rows; site.MemorialPage = 0; changed = true; }
+                    }
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Expand toward", GUILayout.Width(150f));
+                        bool left = GUILayout.SelectionGrid(site.ExpandLeft ? 0 : 1, new[] { "Left", "Right" }, 2) == 0;
+                        if (left != site.ExpandLeft) { site.ExpandLeft = left; changed = true; }
+                    }
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Wall sections: " + (site.Memorial == null ? 1 : site.Memorial.SectionCount));
+                    }
+                    if (site.Memorial != null && site.Memorial.PageCount > 1)
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        int pages = site.Memorial.PageCount;
+                        GUILayout.Label("Section group " + (site.MemorialPage + 1) + " / " + pages, GUILayout.Width(150f));
+                        bool wasEnabled = GUI.enabled;
+                        GUI.enabled = wasEnabled && site.MemorialPage > 0;
+                        if (GUILayout.Button("Previous"))
+                            site.MemorialPage--;
+                        GUI.enabled = wasEnabled && site.MemorialPage + 1 < pages;
+                        if (GUILayout.Button("Next"))
+                            site.MemorialPage++;
+                        GUI.enabled = wasEnabled;
+                    }
+                }
+                else
+                {
+                    using (new GUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label("Mounting", GUILayout.Width(150f));
+                        bool posts = GUILayout.SelectionGrid(site.PostMounted ? 1 : 0, new[] { "Wall", "Posts" }, 2) == 1;
+                        if (posts != site.PostMounted)
+                        {
+                            site.PostMounted = posts;
+                            changed = true;
+                        }
                     }
                 }
                 if (changed)
@@ -743,8 +1000,25 @@ namespace KerbalMemorial
             using (new GUILayout.HorizontalScope())
             {
                 GUILayout.FlexibleSpace();
+                if (GUILayout.Button(confirmReset ? "Confirm Reset" : "Reset All to Defaults", GUILayout.Width(155f)))
+                {
+                    if (confirmReset)
+                    {
+                        confirmReset = false;
+                        GUI.FocusControl(null);
+                        ResetAllDefaults();
+                    }
+                    else
+                    {
+                        confirmReset = true;
+                        settingsMessage = "Click Confirm Reset to restore every location and sign to defaults.";
+                    }
+                }
                 if (GUILayout.Button("Save", GUILayout.Width(95f)))
+                {
+                    confirmReset = false;
                     SaveOverrides();
+                }
                 if (GUILayout.Button("Close", GUILayout.Width(95f)) && SaveOverrides())
                     settingsOpen = false;
                 GUILayout.FlexibleSpace();
@@ -831,13 +1105,21 @@ namespace KerbalMemorial
         private sealed class Site
         {
             internal readonly string Name;
+            internal Site Defaults;
             internal float XOffset, YOffset, RotationDegrees;
             internal string XText, YText, RotationText;
             internal bool PlacementChanged;
             internal float Bearing = 90f, Width = 4f, Clearance = 2f, FrontOffset = 1f, LateralOffset = 1f;
             internal bool Enabled = true, Warned;
             internal bool PostMounted = true;
+            internal bool IsMemorial;
+            internal MemorialWallShape WallShape;
+            internal int WallRows = 3;
+            internal int MemorialPage;
+            internal bool ExpandLeft;
+            internal OutdoorMemorialWall Memorial;
             internal string BuildingId;
+            internal string PresetLabel;
             internal GameObject Board;
             internal DestructibleBuilding Building;
 
@@ -848,6 +1130,11 @@ namespace KerbalMemorial
 
             internal void Clear()
             {
+                if (Memorial != null)
+                {
+                    Memorial.Dispose();
+                    Memorial = null;
+                }
                 if (Board != null)
                 {
                     Board.SetActive(false);
@@ -862,11 +1149,22 @@ namespace KerbalMemorial
                 if (bool.TryParse(node.GetValue("enabled"), out bool enabled))
                     Enabled = enabled;
                 BuildingId = node.GetValue("buildingId");
+                PresetLabel = node.GetValue("presetLabel");
+                if (bool.TryParse(node.GetValue("memorialWall"), out bool memorial))
+                    IsMemorial = memorial;
+                if (IsMemorial)
+                {
+                    Width = OutdoorMemorialWall.ModelWidth;
+                    Clearance = -.1f;
+                    PostMounted = false;
+                }
                 if (bool.TryParse(node.GetValue("postMounted"), out bool posts))
                     PostMounted = posts;
+                if (IsMemorial)
+                    LoadWallShape(node);
                 Bearing = Read(node, "frontBearing", Bearing, 0f, 360f);
                 Width = Read(node, "widthMeters", Width, .5f, 30f);
-                Clearance = Read(node, "heightAboveGround", Clearance, .1f, 20f);
+                Clearance = Read(node, "heightAboveGround", Clearance, IsMemorial ? -2f : .1f, 20f);
                 FrontOffset = Read(node, "frontOffsetMeters", FrontOffset, .1f, 100f);
                 LateralOffset = Read(node, "lateralOffsetMeters", LateralOffset, -100f, 100f);
                 XOffset = Read(node, "xOffsetMeters", 0f, -OffsetLimit, OffsetLimit);
@@ -884,9 +1182,33 @@ namespace KerbalMemorial
                 YOffset = Read(node, "yOffsetMeters", YOffset, -OffsetLimit, OffsetLimit);
                 RotationDegrees = Read(node, "rotationDegrees", RotationDegrees, 0f, 360f);
                 Width = Read(node, "widthMeters", Width, .5f, 30f);
-                Clearance = Read(node, "heightAboveGround", Clearance, .1f, 20f);
+                Clearance = Read(node, "heightAboveGround", Clearance, IsMemorial ? -2f : .1f, 20f);
                 if (bool.TryParse(node.GetValue("postMounted"), out bool posts))
                     PostMounted = posts;
+                if (IsMemorial)
+                {
+                    // A saved override may customize the placement and row count,
+                    // but cannot change the shape associated with a preset.
+                    LoadWallDesign(node);
+                }
+            }
+
+            internal void LoadWallShape(ConfigNode node)
+            {
+                LoadWallDesign(node);
+                if (Enum.TryParse(node.GetValue("wallShape"), true, out MemorialWallShape shape) &&
+                    Enum.IsDefined(typeof(MemorialWallShape), shape))
+                    WallShape = shape;
+                else if (bool.TryParse(node.GetValue("curvedMemorial"), out bool curved))
+                    WallShape = curved ? MemorialWallShape.Curved : MemorialWallShape.Flat;
+            }
+
+            private void LoadWallDesign(ConfigNode node)
+            {
+                if (int.TryParse(node.GetValue("wallRows"), out int rows) && (rows == 3 || rows == 6))
+                    WallRows = rows;
+                if (bool.TryParse(node.GetValue("expandLeft"), out bool left))
+                    ExpandLeft = left;
             }
 
             internal void ResetText()
@@ -896,7 +1218,7 @@ namespace KerbalMemorial
                 RotationText = FormatNumber(RotationDegrees);
             }
 
-            private static float Read(ConfigNode node, string key, float fallback, float min, float max)
+            internal static float Read(ConfigNode node, string key, float fallback, float min, float max)
             {
                 if (float.TryParse(node.GetValue(key), NumberStyles.Float, CultureInfo.InvariantCulture, out float value) && !float.IsNaN(value) && !float.IsInfinity(value))
                     return Mathf.Clamp(value, min, max);

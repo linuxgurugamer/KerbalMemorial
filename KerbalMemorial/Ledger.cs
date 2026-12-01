@@ -301,6 +301,22 @@ namespace KerbalMemorial
             double days = Math.Floor((now - Math.Max(0, last)) / secondsPerDay);
             return days.ToString("0", CultureInfo.InvariantCulture) + " DAYS";
         }
+        // Dated fatalities are chronological; unknown dates follow dated losses.
+        // The record ID is the final tie-breaker so page order is deterministic.
+        public static List<Casualty> WallFatalities(IEnumerable<Casualty> records)
+        {
+            return (records ?? Enumerable.Empty<Casualty>()).Where(r => r != null && r.Fatal)
+                .OrderBy(WallDate).ThenBy(r => r.Name, StringComparer.Ordinal).ThenBy(r => r.Id, StringComparer.Ordinal).ToList();
+        }
+        private static double WallDate(Casualty record)
+        {
+            double ut = record.DeathUT >= 0 ? record.DeathUT : record.UT;
+            return ut < 0 || double.IsNaN(ut) || double.IsInfinity(ut) ? double.MaxValue : ut;
+        }
+        public static int WallPageCount(int count)
+        {
+            return count <= 0 ? 1 : (count - 1) / 18 + 1;
+        }
         public static bool IsMemorialLoss(Casualty record)
         {
             return record != null && (record.Fatal || (!record.Closed && record.Status == "Missing"));

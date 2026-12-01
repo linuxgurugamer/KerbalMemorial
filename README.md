@@ -490,3 +490,36 @@ It does **not**:
 - Kill Kerbals
 
 Its sole purpose is to record, preserve, and memorialize the history of your space program.
+
+---
+
+# Buildable Memorial Wall Part
+
+Find **Kerbal Memorial Wall** under Structural (Advanced Construction). The 6 x 3 wall holds up to 18 confirmed fatality records per page. Select the Classic or Alternate stock part variant; the plaques use that variant's artwork independently of the GUI theme. Names, saved portraits, dates and memorial inscriptions populate from the current save in the VAB/SPH and in flight. Missing-only records are excluded; respawned fatalities and visible permanent-history records are included. Unknown dates/portraits have explicit placeholders. Unused slots remain empty. The wall reflects changes to the current ledger, including reloads and permanent history settings, and does not record simulation deaths.
+
+Use Previous/Next memorial page in the part action window to view additional records in chronological order (unknown dates last). Each wall saves its own page selection with the craft/vessel, so multiple walls can display different pages. Runtime plaque graphics follow the part's transforms and add no colliders or mass. The part uses the Kerbal Memorial plugin; there are no additional mod dependencies.
+
+## Outdoor memorial wall
+
+During flight near the KSC, a freestanding memorial wall is installed near the Astronaut Complex. It displays 18 confirmed fatality plaques per section, using the current save's Classic or Alternate theme. The default offsets are X=-103 m, Y=-108 m, rotation=248 degrees relative to the existing Astronaut Complex placement reference. The wall uses the native 6.24 m model and its plinth is lowered 0.1 m below the sampled ground. The memorial height slider supports negative clearance down to -2 m; other signs retain their positive clearance limits. New-format placement overrides take precedence. In Outdoor Accident Sign Settings, enable Show position and rotation to adjust the placement of the selected preset; width, height and expansion direction controls are also available. Save or Close saves placement overrides. Additional sections appear automatically, with a gap of 0.5 m at native scale. Flat walls extend straight; curved walls match the end tangents of their faceted models. Expansion defaults to the right when facing the plaques; choose Left or Right in settings. Curved layouts stop short of a full circle and offer session-only section-group navigation for further records. All sections share the original ground reference; terrain and building clearance should be checked in game. The ordinary Astronaut Complex accident sign is enabled by default at its existing location. This is static scenery, not a vessel or inventory part.
+
+Outdoor Accident Sign Settings uses a single **Wall preset** selector. Only the five combinations listed below are offered. Plaque lettering uses depth-tested materials. The buildable part retains its flat model.
+
+
+Outdoor memorial settings include Plaque rows (3 or 6), default 3. Each section holds 18 or 36 plaques respectively; the selected height applies to all outdoor sections and is saved as wallRows. The buildable part remains three rows.
+
+Only the selected outdoor memorial preset is rendered. Default offsets (meters), rotation (degrees) and ground clearance (meters):
+
+| Location | Shape | X | Y | Rotation | Height |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Astronaut Complex | Flat (default) | -103 | -108 | 248 | -0.1 |
+| Astronaut Complex | Half curve | -103 | -108 | 248 | -0.1 |
+| Flagpole | Curved | -165 | -134 | 60 | 0 |
+| Flagpole | Convex | -145 | -123 | 60 | 0 |
+| Flagpole | 7/8 convex | -143.5 | -122 | 60 | -0.2 |
+
+Each preset has independent placement overrides. Width, row count and expansion direction carry over when switching. On upgrade, old-format memorial placement overrides are replaced by these defaults; compatible saved selections are mapped to the equivalent preset, and unsupported shapes fall back to Flat at Astronaut Complex or Curved at Flagpole. Existing accident sign overrides are preserved.
+
+The Convex and 7/8 convex choices bend outward by 0.5 and 0.4375 m respectively at native width. Both row sizes and themes are supported; expansion follows the signed end tangents. Other model assets are retained but not offered in the outdoor settings.
+
+Outdoor Accident Sign Settings includes **Reset All to Defaults**. Click again to confirm; all outdoor placements and memorial design settings return to their loaded configuration defaults, including inactive locations. The Astronaut Complex becomes the selected location. Changes apply live and are saved immediately.

@@ -14,7 +14,11 @@ namespace KerbalMemorial
         private static ToolbarControl toolbarController;
         private bool open, openMainRequested, hidden, paused, subscribed, resizing, showFullDetails;
         private bool openOutdoorRequested;
-        private readonly SignSettingsWindow signSettings = new SignSettingsWindow();
+        private readonly SignSettingsWindow indoorSignSettings = new SignSettingsWindow();
+
+        private FlightAccidentSigns outdoorSignSettings;
+
+
         private readonly MemorialWallWindow wall = new MemorialWallWindow();
         // Two persistent slots with distinct IMGUI window IDs let the outgoing
         // and incoming plaques coexist for the duration of a crossfade.
@@ -121,7 +125,7 @@ namespace KerbalMemorial
             openMainRequested = false;
             resizing = false;
             resizeDelta = Vector2.zero;
-            signSettings.Close();
+            indoorSignSettings.Close();
             ReleasePortrait();
         }
         private void OpenWall()
@@ -282,18 +286,18 @@ namespace KerbalMemorial
             if (hidden)
                 return;
             GUI.skin = HighLogic.Skin;
-            var outdoor = FlightAccidentSigns.Instance;
+            outdoorSignSettings = FlightAccidentSigns.Instance;
             if (openOutdoorRequested && Event.current.type == EventType.Layout)
             {
                 openOutdoorRequested = false;
-                if (HighLogic.LoadedSceneIsFlight && outdoor != null)
+                if (HighLogic.LoadedSceneIsFlight && outdoorSignSettings != null)
                 {
-                    CloseWall();
-                    outdoor.OpenSettings();
+                    //CloseWall();
+                    outdoorSignSettings.OpenSettings();
                 }
             }
-            if (outdoor != null && HighLogic.LoadedSceneIsFlight)
-                outdoor.DrawSettingsWindow(GetInstanceID() ^ 0x4b4d4f00);
+            if (outdoorSignSettings != null && HighLogic.LoadedSceneIsFlight)
+                outdoorSignSettings.DrawSettingsWindow(GetInstanceID() ^ 0x4b4d4f00);
             if (!wall.IsOpen || CasualtyTracker.Instance == null)
                 return;
             // Open the GUILayout-based ledger on a Layout event, not in the
@@ -334,7 +338,7 @@ namespace KerbalMemorial
             if (open && bringMainToFront)
                 GUI.BringWindowToFront(GetInstanceID());
             if (open)
-                signSettings.OnGUI(GetInstanceID() ^ 0x4b4d5300);
+                indoorSignSettings.OnGUI(GetInstanceID() ^ 0x4b4d5300);
         }
         private void Draw(int id)
         {
@@ -386,18 +390,23 @@ namespace KerbalMemorial
                     CloseMain();
                 GUILayout.FlexibleSpace();
 
+#if false
                 using (new GUILayout.HorizontalScope(GUILayout.Width(footerSide)))
                 {
                     GUILayout.FlexibleSpace();
                     if (HighLogic.LoadedSceneIsFlight)
                     {
-                        if (GUILayout.Button("Outdoor Signs", GUILayout.Width(128)))
+                        if (GUILayout.Button("Outdoor Accident Sign Settings", GUILayout.Width(245)))
                             openOutdoorRequested = true;
                     }
-                    else if (GUILayout.Button("Sign Settings", GUILayout.Width(112)))
-                        signSettings.Open(rect);
+                    else
+                    {
+                        if (GUILayout.Button("Indoor Accident Sign Settings", GUILayout.Width(245)))
+                            signSettings.Open(rect);
+                    }
                     GUILayout.Space(22);
                 }
+#endif
             }
             // Let interactive controls and the resize handle consume input first.
             Resize();
@@ -662,10 +671,14 @@ namespace KerbalMemorial
             GUILayout.Space(10);
             GUILayout.Label("Missing is not automatically a fatality. An explicit crew-killed event or Dead status confirms a death. A confirmed fatality remains counted if a Kerbal respawns. Ordinary returns from MIA are not fatalities. Archived incidents do not alter gameplay. Context and inferred causes are best effort; unknown values are not fabricated.", wrap);
             GUILayout.Label("CSV exports all currently visible history (not just the search results).", wrap);
-            if (GUILayout.Button("Indoor Accident Sign Settings", GUILayout.Width(245)))
-                signSettings.Open(rect);
-            if (HighLogic.LoadedSceneIsFlight && GUILayout.Button("Outdoor Accident Sign Settings", GUILayout.Width(245)))
-                openOutdoorRequested = true;
+            using (new GUILayout.HorizontalScope())
+            {
+                if (GUILayout.Button("Indoor Accident Sign Settings", GUILayout.Width(245)))
+                    indoorSignSettings.Open(rect);
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("Outdoor Accident Sign Settings", GUILayout.Width(245)))
+                    openOutdoorRequested = true;
+            }
             GUILayout.EndScrollView();
         }
     }
